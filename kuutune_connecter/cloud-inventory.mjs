@@ -19,7 +19,7 @@ export function createInventoryPublisher(settings, fetchRequest = fetch, allowed
             ...(cloudId ? { cloudId } : {}),
             endpoints: endpoints.map(({ id, entityId, transport, capability, available, reading, powerOn }) => ({
                 id, transport, capability, available,
-                ...(capability === "power" && allowed.has(entityId) ? { controllable: true } : {}),
+                ...(["power", "climate"].includes(capability) && allowed.has(entityId) ? { controllable: true } : {}),
                 ...(capability === "power" && available && typeof powerOn === "boolean" ? { powerOn } : {}),
                 ...(available && reading?.fresh && ["temperature", "humidity"].includes(capability)
                     ? { value: reading.value, measuredAt: reading.timestamp } : {}),
@@ -58,16 +58,24 @@ export function createPowerReceiver(settings, dispatch, fetchRequest = fetch) {
         if (response.status === 204) return;
         if (response.status !== 200) throw new Error(`KuuTune power HTTP ${response.status}`);
         const command = await response.json();
+        const climate = command.climateMode != null;
+        const validClimate = ["heat", "cool", "auto"].includes(command.climateMode)
+            ? Number.isFinite(command.temperatureC) && command.temperatureC >= 10 && command.temperatureC <= 35
+            : ["off", "fan_only"].includes(command.climateMode) && command.temperatureC == null;
         if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(command.id) ||
             !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(command.endpointId) ||
-            typeof command.powerOn !== "boolean") return;
+            (climate ? !validClimate : typeof command.powerOn !== "boolean")) return;
         const now = Date.now();
         const expires = Date.parse(command.expiresAt);
         for (const [id, until] of recent) if (until <= now) recent.delete(id);
         if (recent.has(command.id) || !Number.isFinite(expires) || expires <= now || expires > now + 20_000) return;
         recent.set(command.id, expires);
         let accepted = false;
-        try { accepted = (await dispatch(command.endpointId.replaceAll("-", "").toLowerCase(), command.powerOn)) === true; }
+        try {
+            const endpointId = command.endpointId.replaceAll("-", "").toLowerCase();
+            accepted = (await dispatch(endpointId, command.powerOn,
+                climate ? { mode: command.climateMode, temperatureC: command.temperatureC, expiresAt: expires } : null)) === true;
+        }
         catch { /* The request may have reached Home Assistant. Never issue it again. */ }
         const receipt = await post(`${url}/${command.id}/${accepted ? 1 : 0}`);
         if (!receipt.ok) throw new Error(`KuuTune receipt HTTP ${receipt.status}`);

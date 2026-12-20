@@ -26,3 +26,5 @@ devices:
 Matter の直接取得を使うには、`matter_server` に同一ネットワーク内の Matter Server の URL（例 `ws://core-matter-server:5580/ws`）を指定します。Home Assistant に登録済みで、ファブリック・ノード・エンドポイントを照合できる温湿度センサーを読み取ります。同じ機器の Home Assistant OS 経由の情報を残したまま、直接取得した値を追加します。Matter Server のポートをインターネットに公開する必要はありません。
 
 同一のセンサーが SwitchBot Cloud API にも存在する場合は、対象の `devices` 項目の `cloud_id` にアカウントの完全な機器 ID（16進数12桁）を指定します。KuuTune は認証済みの Cloud API 一覧で ID が一意に一致する機器をまとめます。
+
+エアコンを KuuTune から制御するには、対応環境で空調指令が有効になった後に `devices` の `climate` へ対象の `climate.*` エンティティ ID を指定します。Connector は Home Assistant に公開された運転モード・設定温度範囲を確認してから指令を送信します。停止・送風と、対象が対応する冷房・暖房・自動の単一設定温度を扱います。

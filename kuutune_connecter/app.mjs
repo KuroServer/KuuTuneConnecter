@@ -14,15 +14,18 @@ const script = await readFile(new URL("panel.js", import.meta.url));
 const activeCommands = new Set();
 let discoveryInProgress;
 const authorizedPower = new Map(devices.filter(device => device.power).map(device => [device.power, device.id]));
+const authorizedClimate = new Map(devices.filter(device => device.climate).map(device => [device.climate, device.id]));
 const publishInventory = createInventoryPublisher(cloud, fetch,
-    cloud?.receive_power ? new Set(authorizedPower.keys()) : new Set());
+    cloud?.receive_power ? new Set([...authorizedPower.keys(), ...authorizedClimate.keys()]) : new Set());
 let commandTargets = new Map();
-const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn) => {
-    const device = commandTargets.get(endpoint);
-    if (!device || activeCommands.has(device)) return false;
+const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climate) => {
+    const target = commandTargets.get(endpoint);
+    if (!target || activeCommands.has(target.id) || (target.capability === "climate") !== Boolean(climate)) return false;
+    const device = target.id;
     activeCommands.add(device);
     try {
-        await provider.setPower(device, powerOn);
+        if (climate) await provider.setClimate(device, climate.mode, climate.temperatureC, climate.expiresAt);
+        else await provider.setPower(device, powerOn);
         return true;
     } finally {
         activeCommands.delete(device);
@@ -43,9 +46,12 @@ function discover() {
 async function syncInventory() {
     try {
         const discovery = await discover();
-        commandTargets = new Map(discovery.flatMap(device => device.endpoints
-            .filter(endpoint => endpoint.capability === "power" && endpoint.available && authorizedPower.has(endpoint.entityId))
-            .map(endpoint => [endpoint.id.toLowerCase(), authorizedPower.get(endpoint.entityId)])));
+        commandTargets = new Map(discovery.flatMap(device => device.endpoints.flatMap(endpoint => {
+            if (!endpoint.available) return [];
+            const id = endpoint.capability === "power" ? authorizedPower.get(endpoint.entityId)
+                : endpoint.capability === "climate" ? authorizedClimate.get(endpoint.entityId) : undefined;
+            return id ? [[endpoint.id.toLowerCase(), { id, capability: endpoint.capability }]] : [];
+        })));
         await publishInventory(discovery);
     } catch {
         commandTargets.clear();

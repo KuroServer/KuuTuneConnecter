@@ -2,6 +2,8 @@
 const SUPERVISOR_API = "http://supervisor/core/api/";
 const SENSOR_ID = /^sensor\.[a-z0-9_]+$/;
 const SWITCH_ID = /^(switch|fan|humidifier)\.[a-z0-9_]+$/;
+const CLIMATE_ID = /^climate\.[a-z0-9_]+$/;
+const CLIMATE_MODES = new Set(["off", "heat", "cool", "auto", "fan_only"]);
 const MAX_READING_AGE_MS = 5 * 60_000;
 
 export class HomeAssistantProvider {
@@ -19,11 +21,11 @@ export class HomeAssistantProvider {
         this.#now = now;
 
         const assigned = new Set();
-        for (const { id, temperature, humidity, power } of devices) {
+        for (const { id, temperature, humidity, power, climate } of devices) {
             if (typeof id !== "string" || !/^[a-z0-9_-]{1,64}$/.test(id) || this.#devices.has(id)) {
                 throw new TypeError("Each device requires a unique local identifier");
             }
-            if (!temperature && !humidity && !power) {
+            if (!temperature && !humidity && !power && !climate) {
                 throw new TypeError("Each device requires at least one supported entity");
             }
             declareSensor(temperature, assigned);
@@ -34,7 +36,11 @@ export class HomeAssistantProvider {
                 }
                 assigned.add(power);
             }
-            this.#devices.set(id, { temperature, humidity, power });
+            if (climate !== undefined && (typeof climate !== "string" || !CLIMATE_ID.test(climate) || assigned.has(climate))) {
+                throw new TypeError("Each climate entity must be supported and assigned only once");
+            }
+            if (climate) assigned.add(climate);
+            this.#devices.set(id, { temperature, humidity, power, climate });
         }
     }
 
@@ -69,6 +75,35 @@ export class HomeAssistantProvider {
         const device = this.#devices.get(id);
         if (!device) throw new RangeError("Unknown local device");
         return device;
+    }
+
+    async setClimate(id, mode, temperatureC, expiresAt = Infinity) {
+        const { climate } = this.#device(id);
+        if (!climate || !CLIMATE_MODES.has(mode)) throw new TypeError("An enabled climate entity and mode are required");
+        const state = await (await this.#request("states/" + climate)).json();
+        if (state.entity_id !== climate || ["unavailable", "unknown"].includes(state.state) ||
+            !state.attributes?.hvac_modes?.includes(mode)) {
+            throw new RangeError("Requested HVAC mode is unavailable");
+        }
+        if (mode === "off" || mode === "fan_only") {
+            if (temperatureC != null) throw new RangeError("This HVAC mode has no target temperature");
+            if (this.#now() >= expiresAt) throw new RangeError("Climate command expired");
+            await this.#request("services/climate/set_hvac_mode", { entity_id: climate, hvac_mode: mode });
+            return;
+        }
+        if (!Number.isFinite(temperatureC) || temperatureC < 10 || temperatureC > 35 ||
+            !Number.isInteger(state.attributes.supported_features) || !(state.attributes.supported_features & 1)) {
+            throw new RangeError("Target temperature control is unavailable");
+        }
+        const system = await (await this.#request("config")).json();
+        const unit = system.unit_system?.temperature;
+        const temperature = unit === "°C" ? temperatureC : unit === "°F" ? temperatureC * 9 / 5 + 32 : NaN;
+        const { min_temp, max_temp } = state.attributes;
+        if (!Number.isFinite(temperature) || !Number.isFinite(min_temp) || !Number.isFinite(max_temp) ||
+            temperature < min_temp || temperature > max_temp) throw new RangeError("Target temperature is outside the device range");
+        if (this.#now() >= expiresAt) throw new RangeError("Climate command expired");
+        await this.#request("services/climate/set_temperature",
+            { entity_id: climate, hvac_mode: mode, temperature: Number(temperature.toFixed(2)) });
     }
 
     async #readSensor(entityId, deviceClass) {
