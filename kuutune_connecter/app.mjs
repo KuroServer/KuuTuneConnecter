@@ -2,12 +2,14 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { HomeAssistantProvider } from "./home-assistant.mjs";
+import { discoverDevices } from "./discovery.mjs";
 
 const { devices } = JSON.parse(await readFile("/data/options.json", "utf8"));
 const provider = new HomeAssistantProvider({ token: process.env.SUPERVISOR_TOKEN, devices });
 const panel = await readFile(new URL("panel.html", import.meta.url));
 const script = await readFile(new URL("panel.js", import.meta.url));
 const activeCommands = new Set();
+let discoveryInProgress;
 
 const server = createServer(async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
@@ -36,6 +38,12 @@ const server = createServer(async (request, response) => {
                 }
             }));
             sendJson(response, 200, readings);
+            return;
+        }
+        if (request.method === "GET" && request.url === "/discover") {
+            discoveryInProgress ??= discoverDevices(process.env.SUPERVISOR_TOKEN)
+                .finally(() => { discoveryInProgress = undefined; });
+            sendJson(response, 200, await discoveryInProgress);
             return;
         }
         const power = /^\/devices\/([a-z0-9_-]{1,64})\/power\/(on|off)$/.exec(request.url);

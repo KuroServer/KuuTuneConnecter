@@ -60,4 +60,39 @@ function describeReading(reading, unit) {
 }
 
 refresh.addEventListener("click", load);
-await load();
+const discover = document.querySelector("#discover");
+const discoveryStatus = document.querySelector("#discovery-status");
+const discoveredList = document.querySelector("#discovered-devices");
+const capabilityNames = { temperature: "温度", humidity: "湿度", power: "電源", climate: "空調" };
+
+async function loadDiscovery() {
+    discover.disabled = true;
+    try {
+        const response = await fetch("./discover");
+        if (!response.ok) throw new Error();
+        const devices = await response.json();
+        discoveredList.replaceChildren(...devices.map(device => {
+            const item = document.createElement("li");
+            item.textContent = device.name;
+            const endpoints = document.createElement("ul");
+            for (const endpoint of device.endpoints) {
+                const row = document.createElement("li");
+                const transport = endpoint.transport === "matter" ? "Matter" : "Bluetooth";
+                const available = endpoint.available ? "" : "・利用不可";
+                row.textContent = `${capabilityNames[endpoint.capability]}・${transport}${available} — ${endpoint.entityId}`;
+                endpoints.append(row);
+            }
+            item.append(endpoints);
+            return item;
+        }));
+        discoveryStatus.textContent = devices.length ? `${devices.length} 台` : "対応する登録済み機器がありません。";
+    } catch {
+        discoveredList.replaceChildren();
+        discoveryStatus.textContent = "Home Assistant の機器一覧を取得できませんでした。";
+    } finally {
+        discover.disabled = false;
+    }
+}
+
+discover.addEventListener("click", loadDiscovery);
+await Promise.all([load(), loadDiscovery()]);
