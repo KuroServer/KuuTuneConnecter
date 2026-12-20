@@ -27,4 +27,6 @@ Matter の直接取得を使うには、`matter_server` に同一ネットワー
 
 同一のセンサーが SwitchBot Cloud API にも存在する場合は、対象の `devices` 項目の `cloud_id` にアカウントの完全な機器 ID（16進数12桁）を指定します。KuuTune は認証済みの Cloud API 一覧で ID が一意に一致する機器をまとめます。
 
+表示名は、機器IDで照合できるベンダーアプリの登録名、Home Assistant で付けた名前、Matter 統合などが認識した機器名の順に使います。センサーをまとめる設定の `id` は内部識別子です。
+
 エアコンを KuuTune から制御するには、対応環境で空調指令が有効になった後に `devices` の `climate` へ対象の `climate.*` エンティティ ID を指定します。Connector は Home Assistant に公開された運転モード・設定温度範囲を確認してから指令を送信します。停止・送風と、対象が対応する冷房・暖房・自動の単一設定温度を扱います。

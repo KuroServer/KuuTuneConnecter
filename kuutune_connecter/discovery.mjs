@@ -82,10 +82,16 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
         const key = identity ? identities.get(identity) ?? physical.id : physical.id;
         if (identity) identities.set(identity, key);
 
+        const names = [physical.name_by_user, entity.name, physical.name, entity.original_name,
+            state.attributes?.friendly_name, entity.entity_id];
+        const nameRank = names.findIndex(name => typeof name === "string" && name.trim());
         let group = groups.get(key);
         if (!group) {
-            group = { id: key, name: physical.name_by_user || physical.name || entity.entity_id, endpoints: [] };
+            group = { id: key, name: names[nameRank].trim(), nameRank, endpoints: [] };
             groups.set(key, group);
+        } else if (nameRank < group.nameRank) {
+            group.name = names[nameRank].trim();
+            group.nameRank = nameRank;
         }
         group.endpoints.push({
             id: entity.id,
@@ -106,11 +112,12 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
             endpoint.entityId === (temperature || humidity)));
         if (group) group.cloudId = cloud_id.toUpperCase();
     }
-    return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name));
+    return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name))
+        .map(({ nameRank, ...group }) => group);
 }
 
 function groupApprovedSensors(groups, approvedDevices) {
-    for (const { id, temperature, humidity } of approvedDevices) {
+    for (const { temperature, humidity } of approvedDevices) {
         if (!temperature || !humidity) continue;
         const temperatureGroup = [...groups.values()].find(group =>
             group.endpoints.some(endpoint => endpoint.entityId === temperature && endpoint.capability === "temperature"));
@@ -121,7 +128,10 @@ function groupApprovedSensors(groups, approvedDevices) {
         // device have not been identified as part of the same measurement.
         const endpoint = humidityGroup.endpoints.find(candidate => candidate.entityId === humidity);
         temperatureGroup.endpoints.push(endpoint);
-        temperatureGroup.name = id;
+        if (humidityGroup.nameRank < temperatureGroup.nameRank) {
+            temperatureGroup.name = humidityGroup.name;
+            temperatureGroup.nameRank = humidityGroup.nameRank;
+        }
         humidityGroup.endpoints = humidityGroup.endpoints.filter(candidate => candidate !== endpoint);
         if (humidityGroup.endpoints.length === 0) groups.delete(humidityGroup.id);
     }
