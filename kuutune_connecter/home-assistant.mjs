@@ -39,12 +39,20 @@ export class HomeAssistantProvider {
     }
 
     async read(id) {
+        const snapshot = await this.readSnapshot(id);
+        return {
+            temperatureC: snapshot.temperature?.fresh ? snapshot.temperature.value : null,
+            relativeHumidity: snapshot.humidity?.fresh ? snapshot.humidity.value : null,
+        };
+    }
+
+    async readSnapshot(id) {
         const { temperature, humidity } = this.#device(id);
-        const [temperatureC, relativeHumidity] = await Promise.all([
+        const [temperatureState, humidityState] = await Promise.all([
             this.#readSensor(temperature, "temperature"),
             this.#readSensor(humidity, "humidity"),
         ]);
-        return { temperatureC, relativeHumidity };
+        return { temperature: temperatureState, humidity: humidityState };
     }
 
     async setPower(id, on) {
@@ -73,15 +81,16 @@ export class HomeAssistantProvider {
 
         const timestamp = state.last_reported ?? state.last_updated;
         const age = this.#now() - Date.parse(timestamp);
-        if (!Number.isFinite(age) || age < -10_000 || age > MAX_READING_AGE_MS) return null;
+        if (!Number.isFinite(age) || age < -10_000) return null;
         const value = Number(state.state);
         if (!Number.isFinite(value)) return null;
 
         const unit = attributes.unit_of_measurement;
-        if (deviceClass === "humidity") return unit === "%" && value >= 0 && value <= 100 ? value : null;
-        if (unit === "°C") return value;
-        if (unit === "°F") return (value - 32) * 5 / 9;
-        if (unit === "K") return value - 273.15;
+        const reading = { value, timestamp, fresh: age <= MAX_READING_AGE_MS };
+        if (deviceClass === "humidity") return unit === "%" && value >= 0 && value <= 100 ? reading : null;
+        if (unit === "°C") return reading;
+        if (unit === "°F") return { ...reading, value: (value - 32) * 5 / 9 };
+        if (unit === "K") return { ...reading, value: value - 273.15 };
         return null;
     }
 

@@ -20,8 +20,8 @@ async function load() {
 
 function renderDevice(device) {
     const item = document.createElement("li");
-    const temperature = device.temperatureC == null ? "欠測" : `${device.temperatureC.toFixed(1)} ℃`;
-    const humidity = device.relativeHumidity == null ? "欠測" : `${device.relativeHumidity.toFixed(1)} %`;
+    const temperature = describeReading(device.temperature, "℃");
+    const humidity = describeReading(device.humidity, "%");
     item.textContent = device.readError
         ? `${device.id} — センサー取得エラー `
         : `${device.id} — 温度 ${temperature} / 湿度 ${humidity} `;
@@ -50,6 +50,13 @@ function renderDevice(device) {
         item.append(...controls);
     }
     return item;
+}
+
+function describeReading(reading, unit) {
+    if (!reading) return "欠測";
+    const value = `${reading.value.toFixed(1)} ${unit}`;
+    const time = new Date(reading.timestamp).toLocaleString("ja-JP");
+    return reading.fresh ? `${value}（${time}）` : `${value}（最終取得 ${time}、古い値）`;
 }
 
 refresh.addEventListener("click", load);

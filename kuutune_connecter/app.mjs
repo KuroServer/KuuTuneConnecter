@@ -30,7 +30,7 @@ const server = createServer(async (request, response) => {
         if (request.method === "GET" && request.url === "/devices") {
             const readings = await Promise.all(devices.map(async device => {
                 try {
-                    return { id: device.id, power: Boolean(device.power), ...(await provider.read(device.id)) };
+                    return { id: device.id, power: Boolean(device.power), ...(await provider.readSnapshot(device.id)) };
                 } catch {
                     return { id: device.id, power: Boolean(device.power), readError: true };
                 }
