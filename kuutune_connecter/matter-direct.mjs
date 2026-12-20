@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 const ATTRIBUTE = new Map([["temperature", "1026/0"], ["humidity", "1029/0"]]);
 const MATTER_ID = /^([0-9a-f]{16})-([0-9a-f]{16})-(?:MatterNodeDevice|\d+)-(\d+)-.+-(1026|1029)-0$/i;
 
-export function matterServerAddress(address) {
+export function matterServerAddress(address, { standalone = false } = {}) {
     const url = new URL(address);
     const octets = url.hostname.split(".").map(Number);
     const privateIPv4 = octets.length === 4 && (octets[0] === 10 ||
@@ -12,7 +12,7 @@ export function matterServerAddress(address) {
         octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31);
     if (url.protocol !== "ws:" || url.port !== "5580" || url.pathname !== "/ws" ||
         url.username || url.password || url.search || url.hash ||
-        url.hostname !== "core-matter-server" && !privateIPv4) {
+        url.hostname !== "core-matter-server" && !privateIPv4 && !(standalone && url.hostname === "127.0.0.1")) {
         throw new TypeError("Matter Server must use its local WebSocket endpoint");
     }
     return url.href;

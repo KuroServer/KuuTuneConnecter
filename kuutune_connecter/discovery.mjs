@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { parseSensorState } from "./home-assistant.mjs";
+import { CLIMATE_MODES, parseSensorState } from "./home-assistant.mjs";
 const REGISTRY_URL = "ws://supervisor/core/websocket";
 const QUERIES = ["config/device_registry/list", "config/entity_registry/list", "get_states"];
 const PLATFORMS = new Map([["matter", "matter"], ["switchbot", "bluetooth"]]);
@@ -57,6 +57,8 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
     const statesByEntity = new Map(states.map(state => [state.entity_id, state]));
     const groups = new Map();
     const identities = new Map();
+    const climateOffFallback = new Set(approvedDevices.filter(device => device.climate_fan_fallback === "off")
+        .map(device => device.climate));
 
     for (const entity of [...entities].sort((left, right) => String(left.device_id).localeCompare(String(right.device_id)))) {
         if (entity.disabled_by || entity.hidden_by || entity.entity_category) continue;
@@ -73,6 +75,8 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
         const sensor = domain === "sensor" && ["temperature", "humidity"].includes(deviceClass);
         const capability = sensor ? deviceClass : CAPABILITIES.get(domain);
         if (!capability) continue;
+        const climateModes = capability === "climate" && Array.isArray(state.attributes?.hvac_modes)
+            ? [...new Set(state.attributes.hvac_modes.filter(mode => CLIMATE_MODES.has(mode)))] : [];
 
         // A Matter child entry explicitly identifies its physical parent. via_device_id
         // represents a bridge relationship and never establishes physical identity.
@@ -102,15 +106,39 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
             available: state.state !== "unavailable" && state.state !== "unknown",
             ...(sensor ? { reading: parseSensorState(state, deviceClass) } : {}),
             ...(capability === "power" && ["on", "off"].includes(state.state) ? { powerOn: state.state === "on" } : {}),
+            ...(domain === "fan" && Number.isInteger(state.attributes?.supported_features) &&
+                (state.attributes.supported_features & 1) ? {
+                    fanSpeed: true,
+                    ...(Number.isInteger(state.attributes.percentage) && state.attributes.percentage >= 0 &&
+                        state.attributes.percentage <= 100 ? { fanPercentage: state.attributes.percentage } : {}),
+                } : {}),
+            ...(climateModes.length ? { climateModes } : {}),
+            ...(climateOffFallback.has(entity.entity_id) && climateModes.includes("off") &&
+                !climateModes.includes("fan_only") ? { climateFanFallbackOff: true } : {}),
         });
     }
 
     groupApprovedSensors(groups, approvedDevices);
-    for (const { temperature, humidity, cloud_id } of approvedDevices) {
-        if (typeof cloud_id !== "string" || !/^[0-9a-f]{12}$/i.test(cloud_id)) continue;
-        const group = [...groups.values()].find(group => group.endpoints.some(endpoint =>
-            endpoint.entityId === (temperature || humidity)));
-        if (group) group.cloudId = cloud_id.toUpperCase();
+    const controlAliases = new Map();
+    for (const { temperature, humidity, power, climate, cloud_id, control_cloud_id } of approvedDevices) {
+        const knownCloudId = typeof cloud_id === "string" && /^[0-9a-f]{12}$/i.test(cloud_id) ? cloud_id.toUpperCase() : null;
+        if (knownCloudId && (temperature || humidity)) {
+            const sensor = [...groups.values()].find(group => group.endpoints.some(endpoint =>
+                endpoint.entityId === (temperature || humidity)));
+            if (sensor) sensor.cloudId = knownCloudId;
+        }
+        const controlId = control_cloud_id ?? knownCloudId;
+        if (typeof controlId === "string" && /^[a-z0-9_-]{1,40}$/i.test(controlId) && (power || climate)) {
+            const output = [...groups.values()].find(group => group.endpoints.some(endpoint =>
+                endpoint.entityId === (power || climate)));
+            if (output) {
+                if (!controlAliases.has(output)) controlAliases.set(output, new Map());
+                controlAliases.get(output).set(controlId.toUpperCase(), controlId);
+            }
+        }
+    }
+    for (const [output, aliases] of controlAliases) {
+        if (aliases.size === 1) output.controlCloudId = aliases.values().next().value;
     }
     return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name))
         .map(({ nameRank, ...group }) => group);

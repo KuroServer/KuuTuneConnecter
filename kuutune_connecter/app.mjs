@@ -7,7 +7,7 @@ import { createInventoryPublisher, createPowerReceiver } from "./cloud-inventory
 import { matterServerAddress, readMatterDirect } from "./matter-direct.mjs";
 
 const { devices, cloud, matter_server } = JSON.parse(await readFile("/data/options.json", "utf8"));
-const matterAddress = matter_server ? matterServerAddress(matter_server) : null;
+const matterAddress = matterServerAddress(matter_server || "ws://core-matter-server:5580/ws");
 const provider = new HomeAssistantProvider({ token: process.env.SUPERVISOR_TOKEN, devices });
 const panel = await readFile(new URL("panel.html", import.meta.url));
 const script = await readFile(new URL("panel.js", import.meta.url));
@@ -18,13 +18,14 @@ const authorizedClimate = new Map(devices.filter(device => device.climate).map(d
 const publishInventory = createInventoryPublisher(cloud, fetch,
     cloud?.receive_power ? new Set([...authorizedPower.keys(), ...authorizedClimate.keys()]) : new Set());
 let commandTargets = new Map();
-const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climate) => {
+const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climate, fan) => {
     const target = commandTargets.get(endpoint);
     if (!target || activeCommands.has(target.id) || (target.capability === "climate") !== Boolean(climate)) return false;
     const device = target.id;
     activeCommands.add(device);
     try {
         if (climate) await provider.setClimate(device, climate.mode, climate.temperatureC, climate.expiresAt);
+        else if (fan) await provider.setFanSpeed(device, fan.percentage, fan.expiresAt);
         else await provider.setPower(device, powerOn);
         return true;
     } finally {
@@ -35,7 +36,6 @@ const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climat
 function discover() {
     discoveryInProgress ??= discoverDevices(process.env.SUPERVISOR_TOKEN, devices)
         .then(async result => {
-            if (!matterAddress) return result;
             try { return await readMatterDirect(matterAddress, result); }
             catch { console.warn("KuuTune: Matter Server read failed."); return result; }
         })

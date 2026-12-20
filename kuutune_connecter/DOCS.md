@@ -30,3 +30,10 @@ Matter の直接取得を使うには、`matter_server` に同一ネットワー
 表示名は、機器IDで照合できるベンダーアプリの登録名、Home Assistant で付けた名前、Matter 統合などが認識した機器名の順に使います。センサーをまとめる設定の `id` は内部識別子です。
 
 エアコンを KuuTune から制御するには、対応環境で空調指令が有効になった後に `devices` の `climate` へ対象の `climate.*` エンティティ ID を指定します。Connector は Home Assistant に公開された運転モード・設定温度範囲を確認してから指令を送信します。停止・送風と、対象が対応する冷房・暖房・自動の単一設定温度を扱います。
+
+送風モードのないエアコンで、不感帯の送風指令を停止へ切り替える場合は、対象の `devices` 項目に `climate_fan_fallback: "off"` を設定します。Home Assistant が停止を公開している場合に限り、KuuTune は停止指令を作成し、履歴にも停止と記録します。
+
+`power` に設定した `fan.*` が風量制御を公開していて、KuuTune 環境側で風量指令が有効な場合は、冷房補助・暖房補助・循環と既存の季節ルールを使用できます。On/Off も選べます。プラグ経由の加湿器は、Home Assistant に対象の `switch.*` が登録されていることを確認し、その ID を `power` に設定します。
+
+HAOSとSwitchBot Cloud APIの両方から操作できる同一の物理機器は、対応する `power` または `climate` の設定に、SwitchBotの完全な機器IDを `control_cloud_id` として指定できます。エアコンなどの赤外線リモコンIDも設定できます。KuuTuneの操作経路選択が有効な環境では、照合できた操作候補を1件にまとめ、経路ごとの機能を表示します。自動は制御周期ごとに、必要な操作を提供するHAOSの有効な経路を優先します。HAOSを使えない場合に限り、資格情報と対応機能を確認したCloud API経路を送信前に選びます。送信後の結果が不明の場合は別経路へ切り替えません。
+Matter Serverの接続先を省略すると、HAOS公式Matter Serverの内部アドレス `ws://core-matter-server:5580/ws` を使用します。別のMatter Serverを使う場合は `matter_server` に接続先を設定します。Matter Serverから取得できない場合も、Home Assistant経由の取得を続けます。

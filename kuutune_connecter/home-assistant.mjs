@@ -3,7 +3,7 @@ const SUPERVISOR_API = "http://supervisor/core/api/";
 const SENSOR_ID = /^sensor\.[a-z0-9_]+$/;
 const SWITCH_ID = /^(switch|fan|humidifier)\.[a-z0-9_]+$/;
 const CLIMATE_ID = /^climate\.[a-z0-9_]+$/;
-const CLIMATE_MODES = new Set(["off", "heat", "cool", "auto", "fan_only"]);
+export const CLIMATE_MODES = new Set(["off", "heat", "cool", "auto", "fan_only"]);
 const MAX_READING_AGE_MS = 5 * 60_000;
 
 export class HomeAssistantProvider {
@@ -21,7 +21,7 @@ export class HomeAssistantProvider {
         this.#now = now;
 
         const assigned = new Set();
-        for (const { id, temperature, humidity, power, climate } of devices) {
+        for (const { id, temperature, humidity, power, climate, climate_fan_fallback } of devices) {
             if (typeof id !== "string" || !/^[a-z0-9_-]{1,64}$/.test(id) || this.#devices.has(id)) {
                 throw new TypeError("Each device requires a unique local identifier");
             }
@@ -40,6 +40,9 @@ export class HomeAssistantProvider {
                 throw new TypeError("Each climate entity must be supported and assigned only once");
             }
             if (climate) assigned.add(climate);
+            if (climate_fan_fallback !== undefined && (!climate || climate_fan_fallback !== "off")) {
+                throw new TypeError("The off fallback requires an approved climate entity");
+            }
             this.#devices.set(id, { temperature, humidity, power, climate });
         }
     }
@@ -69,6 +72,19 @@ export class HomeAssistantProvider {
         const domain = power.split(".")[0];
         const service = on ? "turn_on" : "turn_off";
         await this.#request(`services/${domain}/${service}`, { entity_id: power });
+    }
+
+    async setFanSpeed(id, percentage, expiresAt) {
+        const { power } = this.#device(id);
+        if (!power?.startsWith("fan.") || !Number.isInteger(percentage) || percentage < 0 || percentage > 100) {
+            throw new TypeError("An enabled fan entity and valid percentage are required");
+        }
+        const state = await (await this.#request("states/" + power)).json();
+        if (state.entity_id !== power || !["on", "off"].includes(state.state) ||
+            !Number.isInteger(state.attributes?.supported_features) || !(state.attributes.supported_features & 1) ||
+            this.#now() >= expiresAt) throw new RangeError("Fan speed control is unavailable or expired");
+        if (percentage === 0) await this.#request("services/fan/turn_off", { entity_id: power });
+        else await this.#request("services/fan/set_percentage", { entity_id: power, percentage });
     }
 
     #device(id) {

@@ -13,14 +13,21 @@ export function createInventoryPublisher(settings, fetchRequest = fetch, allowed
     }
     const url = `${origin}/api/connector/v1/inventory/${settings.id}`;
     return async discovery => {
-        const devices = discovery.map(({ id, name, endpoints, cloudId }) => ({
+        const devices = discovery.map(({ id, name, endpoints, cloudId, controlCloudId }) => ({
             id,
             name: name.slice(0, 160),
             ...(cloudId ? { cloudId } : {}),
-            endpoints: endpoints.map(({ id, entityId, transport, capability, available, reading, powerOn }) => ({
+            ...(controlCloudId && endpoints.some(endpoint => allowed.has(endpoint.entityId)) ? { controlCloudId } : {}),
+            endpoints: endpoints.map(({ id, entityId, transport, capability, available, reading, powerOn,
+                climateFanFallbackOff, climateModes, fanSpeed, fanPercentage }) => ({
                 id, transport, capability, available,
                 ...(["power", "climate"].includes(capability) && allowed.has(entityId) ? { controllable: true } : {}),
                 ...(capability === "power" && available && typeof powerOn === "boolean" ? { powerOn } : {}),
+                ...(capability === "climate" && available && allowed.has(entityId) && climateFanFallbackOff === true
+                    ? { climateFanFallbackOff: true } : {}),
+                ...(capability === "climate" && available && allowed.has(entityId) && climateModes?.length ? { climateModes } : {}),
+                ...(capability === "power" && available && allowed.has(entityId) && fanSpeed === true
+                    ? { fanSpeed: true, ...(fanPercentage !== undefined ? { fanPercentage } : {}) } : {}),
                 ...(available && reading?.fresh && ["temperature", "humidity"].includes(capability)
                     ? { value: reading.value, measuredAt: reading.timestamp } : {}),
             })),
@@ -54,17 +61,20 @@ export function createPowerReceiver(settings, dispatch, fetchRequest = fetch) {
     });
     const recent = new Map();
     return async () => {
-        const response = await post(url);
+        const response = await post(`${url}?fan=true`);
         if (response.status === 204) return;
         if (response.status !== 200) throw new Error(`KuuTune power HTTP ${response.status}`);
         const command = await response.json();
         const climate = command.climateMode != null;
+        const fan = command.fanPercentage != null;
         const validClimate = ["heat", "cool", "auto"].includes(command.climateMode)
             ? Number.isFinite(command.temperatureC) && command.temperatureC >= 10 && command.temperatureC <= 35
             : ["off", "fan_only"].includes(command.climateMode) && command.temperatureC == null;
         if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(command.id) ||
             !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(command.endpointId) ||
-            (climate ? !validClimate : typeof command.powerOn !== "boolean")) return;
+            (climate ? !validClimate || fan : typeof command.powerOn !== "boolean") ||
+            (fan && (!Number.isInteger(command.fanPercentage) || command.fanPercentage < 0 || command.fanPercentage > 100 ||
+                command.powerOn !== (command.fanPercentage > 0)))) return;
         const now = Date.now();
         const expires = Date.parse(command.expiresAt);
         for (const [id, until] of recent) if (until <= now) recent.delete(id);
@@ -74,7 +84,8 @@ export function createPowerReceiver(settings, dispatch, fetchRequest = fetch) {
         try {
             const endpointId = command.endpointId.replaceAll("-", "").toLowerCase();
             accepted = (await dispatch(endpointId, command.powerOn,
-                climate ? { mode: command.climateMode, temperatureC: command.temperatureC, expiresAt: expires } : null)) === true;
+                climate ? { mode: command.climateMode, temperatureC: command.temperatureC, expiresAt: expires } : null,
+                fan ? { percentage: command.fanPercentage, expiresAt: expires } : null)) === true;
         }
         catch { /* The request may have reached Home Assistant. Never issue it again. */ }
         const receipt = await post(`${url}/${command.id}/${accepted ? 1 : 0}`);
