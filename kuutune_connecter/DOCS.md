@@ -1,0 +1,18 @@
+# KuuTuneConnecter の設定
+
+1. Home Assistant のデバイス画面で、温度と湿度のエンティティ ID を確認します。
+2. アプリの設定で `devices` に機器を登録します。同じ物理機器の温度と湿度は同じ行にまとめます。電源試験を行う機器だけ `power` を登録します。
+3. アプリを起動し、「Web UI を開く」で値を表示します。電源操作は対象機器のボタンから行います。操作後は機器の状態を Home Assistant で確認します。
+
+```yaml
+devices:
+  - id: living-room-hub
+    temperature: sensor.example_temperature
+    humidity: sensor.example_humidity
+  - id: test-switch
+    power: switch.example
+```
+
+`power` の対応ドメインは `switch`、`fan`、`humidifier` です。実機確認用の機器は、他の自動化から操作されていないものを選んでください。各エンティティは1か所に登録します。古い値、利用不能な値、単位を確認できない値は欠測として扱います。
+
+この版は Home Assistant Supervisor の内部 API を使用します。アプリには公開ポートがなく、画面は管理者用の Ingress から開きます。
