@@ -1,6 +1,6 @@
 name: KuuTuneConnecter
 slug: kuutune_connecter
-version: "0.2.1"
+version: "0.3.1"
 description: Read approved temperature and humidity entities and test approved power controls.
 url: https://github.com/KuroServer/KuuTuneConnecter
 arch:
@@ -17,6 +17,7 @@ options:
   devices: []
   cloud:
     environment: disabled
+    receive_power: false
 schema:
   devices:
     - id: str
@@ -27,3 +28,4 @@ schema:
     environment: list(disabled|dev|production)
     id: str?
     secret: password?
+    receive_power: bool

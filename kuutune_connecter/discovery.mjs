@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { parseSensorState } from "./home-assistant.mjs";
 const REGISTRY_URL = "ws://supervisor/core/websocket";
 const QUERIES = ["config/device_registry/list", "config/entity_registry/list", "get_states"];
 const PLATFORMS = new Map([["matter", "matter"], ["switchbot", "bluetooth"]]);
@@ -92,6 +93,8 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
             transport,
             capability,
             available: state.state !== "unavailable" && state.state !== "unknown",
+            ...(sensor ? { reading: parseSensorState(state, deviceClass) } : {}),
+            ...(capability === "power" && ["on", "off"].includes(state.state) ? { powerOn: state.state === "on" } : {}),
         });
     }
 

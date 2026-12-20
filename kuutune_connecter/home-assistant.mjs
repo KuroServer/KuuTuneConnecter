@@ -75,23 +75,7 @@ export class HomeAssistantProvider {
         if (!entityId) return null;
         const response = await this.#request(`states/${entityId}`);
         const state = await response.json();
-        const attributes = state.attributes;
-        if (state.entity_id !== entityId || attributes?.device_class !== deviceClass) return null;
-        if (typeof state.state !== "string" || !state.state.trim()) return null;
-
-        const timestamp = state.last_reported ?? state.last_updated;
-        const age = this.#now() - Date.parse(timestamp);
-        if (!Number.isFinite(age) || age < -10_000) return null;
-        const value = Number(state.state);
-        if (!Number.isFinite(value)) return null;
-
-        const unit = attributes.unit_of_measurement;
-        const reading = { value, timestamp, fresh: age <= MAX_READING_AGE_MS };
-        if (deviceClass === "humidity") return unit === "%" && value >= 0 && value <= 100 ? reading : null;
-        if (unit === "°C") return reading;
-        if (unit === "°F") return { ...reading, value: (value - 32) * 5 / 9 };
-        if (unit === "K") return { ...reading, value: value - 273.15 };
-        return null;
+        return state.entity_id === entityId ? parseSensorState(state, deviceClass, this.#now()) : null;
     }
 
     async #request(path, payload) {
@@ -108,6 +92,23 @@ export class HomeAssistantProvider {
         if (!response.ok) throw new Error(`Home Assistant returned HTTP ${response.status}`);
         return response;
     }
+}
+
+export function parseSensorState(state, deviceClass, now = Date.now()) {
+    const attributes = state.attributes;
+    if (attributes?.device_class !== deviceClass || typeof state.state !== "string" || !state.state.trim()) return null;
+    const timestamp = state.last_reported ?? state.last_updated;
+    const age = now - Date.parse(timestamp);
+    if (!Number.isFinite(age) || age < -10_000) return null;
+    const value = Number(state.state);
+    if (!Number.isFinite(value)) return null;
+    const unit = attributes.unit_of_measurement;
+    const reading = { value, timestamp, fresh: age <= MAX_READING_AGE_MS };
+    if (deviceClass === "humidity") return unit === "%" && value >= 0 && value <= 100 ? reading : null;
+    if (unit === "°C") return reading;
+    if (unit === "°F") return { ...reading, value: (value - 32) * 5 / 9 };
+    if (unit === "K") return { ...reading, value: value - 273.15 };
+    return null;
 }
 
 function declareSensor(entityId, assigned) {

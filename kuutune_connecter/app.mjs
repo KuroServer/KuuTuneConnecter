@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { HomeAssistantProvider } from "./home-assistant.mjs";
 import { discoverDevices } from "./discovery.mjs";
-import { createInventoryPublisher } from "./cloud-inventory.mjs";
+import { createInventoryPublisher, createPowerReceiver } from "./cloud-inventory.mjs";
 
 const { devices, cloud } = JSON.parse(await readFile("/data/options.json", "utf8"));
 const provider = new HomeAssistantProvider({ token: process.env.SUPERVISOR_TOKEN, devices });
@@ -11,7 +11,21 @@ const panel = await readFile(new URL("panel.html", import.meta.url));
 const script = await readFile(new URL("panel.js", import.meta.url));
 const activeCommands = new Set();
 let discoveryInProgress;
-const publishInventory = createInventoryPublisher(cloud);
+const authorizedPower = new Map(devices.filter(device => device.power).map(device => [device.power, device.id]));
+const publishInventory = createInventoryPublisher(cloud, fetch,
+    cloud?.receive_power ? new Set(authorizedPower.keys()) : new Set());
+let commandTargets = new Map();
+const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn) => {
+    const device = commandTargets.get(endpoint);
+    if (!device || activeCommands.has(device)) return false;
+    activeCommands.add(device);
+    try {
+        await provider.setPower(device, powerOn);
+        return true;
+    } finally {
+        activeCommands.delete(device);
+    }
+});
 
 function discover() {
     discoveryInProgress ??= discoverDevices(process.env.SUPERVISOR_TOKEN, devices)
@@ -21,12 +35,23 @@ function discover() {
 
 async function syncInventory() {
     try {
-        await publishInventory(await discover());
+        const discovery = await discover();
+        commandTargets = new Map(discovery.flatMap(device => device.endpoints
+            .filter(endpoint => endpoint.capability === "power" && endpoint.available && authorizedPower.has(endpoint.entityId))
+            .map(endpoint => [endpoint.id.toLowerCase(), authorizedPower.get(endpoint.entityId)])));
+        await publishInventory(discovery);
     } catch {
+        commandTargets.clear();
         console.warn("KuuTune: inventory synchronization failed.");
     } finally {
         setTimeout(syncInventory, 60_000).unref();
     }
+}
+
+async function pollPower() {
+    try { if (commandTargets.size) await receivePower(); }
+    catch { console.warn("KuuTune: power synchronization failed."); }
+    finally { setTimeout(pollPower, 3000).unref(); }
 }
 
 const server = createServer(async (request, response) => {
@@ -89,6 +114,7 @@ const server = createServer(async (request, response) => {
 });
 server.listen(8099, "0.0.0.0");
 if (publishInventory) void syncInventory();
+if (receivePower) void pollPower();
 
 function sendJson(response, status, data) {
     response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(data));
