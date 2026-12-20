@@ -6,7 +6,7 @@ const CAPABILITIES = new Map([
     ["switch", "power"], ["fan", "power"], ["humidifier", "power"], ["climate", "climate"],
 ]);
 
-export async function discoverDevices(token, openSocket = url => new WebSocket(url)) {
+export async function discoverDevices(token, approvedDevices = [], openSocket = url => new WebSocket(url)) {
     if (typeof token !== "string" || !token) throw new TypeError("A Supervisor token is required");
     const socket = openSocket(REGISTRY_URL);
     try {
@@ -45,13 +45,13 @@ export async function discoverDevices(token, openSocket = url => new WebSocket(u
                 }
             });
         });
-        return groupDevices(...results);
+        return groupDevices(...results, approvedDevices);
     } finally {
         socket.close();
     }
 }
 
-export function groupDevices(devices, entities, states) {
+export function groupDevices(devices, entities, states, approvedDevices = []) {
     const devicesById = new Map(devices.filter(device => !device.disabled_by).map(device => [device.id, device]));
     const statesByEntity = new Map(states.map(state => [state.entity_id, state]));
     const groups = new Map();
@@ -95,7 +95,26 @@ export function groupDevices(devices, entities, states) {
         });
     }
 
+    groupApprovedSensors(groups, approvedDevices);
     return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name));
+}
+
+function groupApprovedSensors(groups, approvedDevices) {
+    for (const { id, temperature, humidity } of approvedDevices) {
+        if (!temperature || !humidity) continue;
+        const temperatureGroup = [...groups.values()].find(group =>
+            group.endpoints.some(endpoint => endpoint.entityId === temperature && endpoint.capability === "temperature"));
+        const humidityGroup = [...groups.values()].find(group =>
+            group.endpoints.some(endpoint => endpoint.entityId === humidity && endpoint.capability === "humidity"));
+        if (!temperatureGroup || !humidityGroup || temperatureGroup === humidityGroup) continue;
+        // Only move the approved endpoint. Other endpoints on either HA
+        // device have not been identified as part of the same measurement.
+        const endpoint = humidityGroup.endpoints.find(candidate => candidate.entityId === humidity);
+        temperatureGroup.endpoints.push(endpoint);
+        temperatureGroup.name = id;
+        humidityGroup.endpoints = humidityGroup.endpoints.filter(candidate => candidate !== endpoint);
+        if (humidityGroup.endpoints.length === 0) groups.delete(humidityGroup.id);
+    }
 }
 
 function physicalIdentity(device) {
