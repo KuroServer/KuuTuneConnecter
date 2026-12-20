@@ -13,9 +13,10 @@ export function createInventoryPublisher(settings, fetchRequest = fetch, allowed
     }
     const url = `${origin}/api/connector/v1/inventory/${settings.id}`;
     return async discovery => {
-        const devices = discovery.map(({ id, name, endpoints }) => ({
+        const devices = discovery.map(({ id, name, endpoints, cloudId }) => ({
             id,
             name: name.slice(0, 160),
+            ...(cloudId ? { cloudId } : {}),
             endpoints: endpoints.map(({ id, entityId, transport, capability, available, reading, powerOn }) => ({
                 id, transport, capability, available,
                 ...(capability === "power" && allowed.has(entityId) ? { controllable: true } : {}),

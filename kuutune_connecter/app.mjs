@@ -4,8 +4,10 @@ import { createServer } from "node:http";
 import { HomeAssistantProvider } from "./home-assistant.mjs";
 import { discoverDevices } from "./discovery.mjs";
 import { createInventoryPublisher, createPowerReceiver } from "./cloud-inventory.mjs";
+import { matterServerAddress, readMatterDirect } from "./matter-direct.mjs";
 
-const { devices, cloud } = JSON.parse(await readFile("/data/options.json", "utf8"));
+const { devices, cloud, matter_server } = JSON.parse(await readFile("/data/options.json", "utf8"));
+const matterAddress = matter_server ? matterServerAddress(matter_server) : null;
 const provider = new HomeAssistantProvider({ token: process.env.SUPERVISOR_TOKEN, devices });
 const panel = await readFile(new URL("panel.html", import.meta.url));
 const script = await readFile(new URL("panel.js", import.meta.url));
@@ -29,6 +31,11 @@ const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn) => {
 
 function discover() {
     discoveryInProgress ??= discoverDevices(process.env.SUPERVISOR_TOKEN, devices)
+        .then(async result => {
+            if (!matterAddress) return result;
+            try { return await readMatterDirect(matterAddress, result); }
+            catch { console.warn("KuuTune: Matter Server read failed."); return result; }
+        })
         .finally(() => { discoveryInProgress = undefined; });
     return discoveryInProgress;
 }

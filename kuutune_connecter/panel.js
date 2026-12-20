@@ -77,9 +77,12 @@ async function loadDiscovery() {
             const endpoints = document.createElement("ul");
             for (const endpoint of device.endpoints) {
                 const row = document.createElement("li");
-                const transport = endpoint.transport === "matter" ? "Matter" : "Bluetooth";
-                const available = endpoint.available ? "" : "・利用不可";
-                row.textContent = `${capabilityNames[endpoint.capability]}・${transport}${available} — ${endpoint.entityId}`;
+                const transport = endpoint.transport === "matter-direct" ? "Matter直接" :
+                    endpoint.transport === "matter" ? "Matter（Home Assistant OS経由）" : "Bluetooth";
+                const reading = endpoint.transport === "matter-direct" && endpoint.reading
+                    ? describeReading(endpoint.reading, endpoint.capability === "temperature" ? "℃" : "%") : null;
+                row.textContent = [capabilityNames[endpoint.capability], transport,
+                    endpoint.available ? null : "利用不可", endpoint.entityId, reading].filter(Boolean).join("・");
                 endpoints.append(row);
             }
             item.append(endpoints);

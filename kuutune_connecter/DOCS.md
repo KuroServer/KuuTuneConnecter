@@ -22,3 +22,7 @@ devices:
 クラウド同期は既定で無効です。対応する KuuTune 環境で端末登録と SQL が利用できるときは、発行された ID・秘密と対象環境を `cloud` に設定します。同期が有効な場合は、機器名、内部ID、接続分類、対応機能、利用可否に加えて有効な温湿度と元の計測時刻を送ります。Home Assistant のエンティティIDと Supervisor トークンは送信対象外です。
 
 クラウドから電源指令を受けるには `cloud.receive_power` を有効にし、ローカル設定の `power` で個別に許可します。KuuTune の制御方式は ON/OFF を指定します。期限切れの指令は実行せず、同じ指令を繰り返し実行しません。受付応答は Home Assistant のサービス受付を示します。
+
+Matter の直接取得を使うには、`matter_server` に同一ネットワーク内の Matter Server の URL（例 `ws://core-matter-server:5580/ws`）を指定します。Home Assistant に登録済みで、ファブリック・ノード・エンドポイントを照合できる温湿度センサーを読み取ります。同じ機器の Home Assistant OS 経由の情報を残したまま、直接取得した値を追加します。Matter Server のポートをインターネットに公開する必要はありません。
+
+同一のセンサーが SwitchBot Cloud API にも存在する場合は、対象の `devices` 項目の `cloud_id` にアカウントの完全な機器 ID（16進数12桁）を指定します。KuuTune は認証済みの Cloud API 一覧で ID が一意に一致する機器をまとめます。

@@ -91,6 +91,7 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
             id: entity.id,
             entityId: entity.entity_id,
             transport,
+            ...(transport === "matter" ? { matterId: entity.unique_id } : {}),
             capability,
             available: state.state !== "unavailable" && state.state !== "unknown",
             ...(sensor ? { reading: parseSensorState(state, deviceClass) } : {}),
@@ -99,6 +100,12 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
     }
 
     groupApprovedSensors(groups, approvedDevices);
+    for (const { temperature, humidity, cloud_id } of approvedDevices) {
+        if (typeof cloud_id !== "string" || !/^[0-9a-f]{12}$/i.test(cloud_id)) continue;
+        const group = [...groups.values()].find(group => group.endpoints.some(endpoint =>
+            endpoint.entityId === (temperature || humidity)));
+        if (group) group.cloudId = cloud_id.toUpperCase();
+    }
     return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
