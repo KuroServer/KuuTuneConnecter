@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { HomeAssistantProvider } from "./home-assistant.mjs";
 import { discoverDevices } from "./discovery.mjs";
 import { createInventoryPublisher, createPowerReceiver } from "./cloud-inventory.mjs";
-import { matterServerAddress, readMatterDirect } from "./matter-direct.mjs";
+import { matterServerAddress, readMatterDirect, sendMatterClimate } from "./matter-direct.mjs";
 
 import { sendMatterPower } from "./matter-standalone.mjs";
 
@@ -27,6 +27,7 @@ const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climat
     activeCommands.add(device);
     try {
         if (target.matterPower) return !fan && await sendMatterPower(matterAddress, target.matterPower, powerOn, expiresAt);
+        if (target.matterClimate) return await sendMatterClimate(matterAddress, target.matterClimate, climate);
         if (climate) await provider.setClimate(device, climate.mode, climate.temperatureC, climate.expiresAt);
         else if (fan) await provider.setFanSpeed(device, fan.percentage, fan.expiresAt);
         else await provider.setPower(device, powerOn);
@@ -39,7 +40,8 @@ const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climat
 function discover() {
     discoveryInProgress ??= discoverDevices(process.env.SUPERVISOR_TOKEN, devices)
         .then(async result => {
-            try { return await readMatterDirect(matterAddress, result, undefined, undefined, cloud?.receive_power ? authorizedPower : undefined); }
+            try { return await readMatterDirect(matterAddress, result, undefined, undefined, cloud?.receive_power ? authorizedPower : undefined,
+                cloud?.receive_power ? authorizedClimate : undefined); }
             catch { console.warn("KuuTune: Matter Server read failed."); return result; }
         })
         .finally(() => { discoveryInProgress = undefined; });
@@ -53,7 +55,7 @@ async function syncInventory() {
             if (!endpoint.available) return [];
             const id = endpoint.capability === "power" ? authorizedPower.get(endpoint.entityId)
                 : endpoint.capability === "climate" ? authorizedClimate.get(endpoint.entityId) : undefined;
-            return id ? [[endpoint.id.toLowerCase(), { id, capability: endpoint.capability, matterPower: endpoint.matterPower }]] : [];
+            return id ? [[endpoint.id.toLowerCase(), { id, capability: endpoint.capability, matterPower: endpoint.matterPower, matterClimate: endpoint.matterClimate }]] : [];
         })));
         await publishInventory(discovery);
     } catch {
