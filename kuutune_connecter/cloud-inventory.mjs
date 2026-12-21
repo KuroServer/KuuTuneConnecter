@@ -85,7 +85,7 @@ export function createPowerReceiver(settings, dispatch, fetchRequest = fetch) {
             const endpointId = command.endpointId.replaceAll("-", "").toLowerCase();
             accepted = (await dispatch(endpointId, command.powerOn,
                 climate ? { mode: command.climateMode, temperatureC: command.temperatureC, expiresAt: expires } : null,
-                fan ? { percentage: command.fanPercentage, expiresAt: expires } : null)) === true;
+                fan ? { percentage: command.fanPercentage, expiresAt: expires } : null, expires)) === true;
         }
         catch { /* The request may have reached Home Assistant. Never issue it again. */ }
         const receipt = await post(`${url}/${command.id}/${accepted ? 1 : 0}`);
