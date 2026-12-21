@@ -36,4 +36,6 @@ Matter の直接取得を使うには、`matter_server` に同一ネットワー
 `power` に設定した `fan.*` が風量制御を公開していて、KuuTune 環境側で風量指令が有効な場合は、冷房補助・暖房補助・循環と既存の季節ルールを使用できます。On/Off も選べます。プラグ経由の加湿器は、Home Assistant に対象の `switch.*` が登録されていることを確認し、その ID を `power` に設定します。
 
 HAOSとSwitchBot Cloud APIの両方から操作できる同一の物理機器は、対応する `power` または `climate` の設定に、SwitchBotの完全な機器IDを `control_cloud_id` として指定できます。エアコンなどの赤外線リモコンIDも設定できます。KuuTuneの操作経路選択が有効な環境では、照合できた操作候補を1件にまとめ、経路ごとの機能を表示します。自動は制御周期ごとに、必要な操作を提供するHAOSの有効な経路を優先します。HAOSを使えない場合に限り、資格情報と対応機能を確認したCloud API経路を送信前に選びます。送信後の結果が不明の場合は別経路へ切り替えません。
+HAOS版では、操作を許可したMatterの電源スイッチについて、同じファブリックのOn/OffクラスターがONとOFFの両方を受け付けることを確認し、同じ操作機器にMatter経路を追加します。KuuTuneの自動では、ON/OFFに限りMatter、Home Assistant OS、SwitchBot Cloud APIの順に送信先を選びます。固定経路は指定どおりに使います。
+
 Matter Serverの接続先を省略すると、HAOS公式Matter Serverの内部アドレス `ws://core-matter-server:5580/ws` を使用します。別のMatter Serverを使う場合は `matter_server` に接続先を設定します。Matter Serverから取得できない場合も、Home Assistant経由の取得を続けます。
