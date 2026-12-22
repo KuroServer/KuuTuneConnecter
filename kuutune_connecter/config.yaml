@@ -1,8 +1,8 @@
 name: KuuTuneConnecter
 slug: kuutune_connecter
-version: "0.9.1"
+version: "0.9.2"
 description: Read approved temperature and humidity entities and test approved power controls.
-url: https://github.com/KuroServer/KuuTuneConnecter
+url: https://github.com/KuroServerSystems/KuuTuneConnecter
 arch:
   - amd64
   - aarch64
