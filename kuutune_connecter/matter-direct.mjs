@@ -86,8 +86,15 @@ export async function readMatterDirect(address, devices, openSocket = url => new
                                         Math.min(read(max), read(maxLimit) ?? read(max)) >= 3000) climateModes.push(mode);
                                 }
                                 const id = createHash("sha256").update("matter-climate:" + target.endpoint.id.toLowerCase()).digest("hex").slice(0, 32);
+                                const mode = { 0: "off", 3: "cool", 4: "heat" }[read(28)];
+                                const setpoint = mode === "heat" ? read(18) : mode === "cool" ? read(17) : null;
+                                const climateReading = mode ? {
+                                    mode, observedAt: new Date(now()).toISOString(),
+                                    ...(Number.isInteger(setpoint) && setpoint >= -27315 && setpoint <= 32767
+                                        ? { setpointC: setpoint / 100 } : {}),
+                                } : undefined;
                                 target.device.endpoints.push({ id, entityId: target.endpoint.entityId,
-                                    transport: "matter-direct", capability: "climate", available: true, climateModes,
+                                    transport: "matter-direct", capability: "climate", available: true, climateModes, climateReading,
                                     matterClimate: { fabric: BigInt("0x" + target.fabric).toString(), nodeId: target.nodeId, endpoint: ep, modes: climateModes } });
                                 continue;
                             }

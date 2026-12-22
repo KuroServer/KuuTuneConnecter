@@ -19,13 +19,15 @@ export function createInventoryPublisher(settings, fetchRequest = fetch, allowed
             ...(cloudId ? { cloudId } : {}),
             ...(controlCloudId && endpoints.some(endpoint => allowed.has(endpoint.entityId)) ? { controlCloudId } : {}),
             endpoints: endpoints.map(({ id, entityId, transport, capability, available, reading, powerOn,
-                climateFanFallbackOff, climateModes, fanSpeed, fanPercentage }) => ({
+                climateFanFallbackOff, climateModes, fanSpeed, fanPercentage, climateReading }) => ({
                 id, transport, capability, available,
                 ...(["power", "climate"].includes(capability) && allowed.has(entityId) ? { controllable: true } : {}),
                 ...(capability === "power" && available && typeof powerOn === "boolean" ? { powerOn } : {}),
                 ...(capability === "climate" && available && allowed.has(entityId) && climateFanFallbackOff === true
                     ? { climateFanFallbackOff: true } : {}),
                 ...(capability === "climate" && available && allowed.has(entityId) && climateModes?.length ? { climateModes } : {}),
+                ...(transport === "matter-direct" && capability === "climate" && available &&
+                    allowed.has(entityId) && climateReading ? { climateReading } : {}),
                 ...(capability === "power" && available && allowed.has(entityId) && fanSpeed === true
                     ? { fanSpeed: true, ...(fanPercentage !== undefined ? { fanPercentage } : {}) } : {}),
                 ...(available && reading?.fresh && ["temperature", "humidity"].includes(capability)

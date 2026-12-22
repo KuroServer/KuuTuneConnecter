@@ -39,3 +39,5 @@ HAOSとSwitchBot Cloud APIの両方から操作できる同一の物理機器は
 HAOS版では、操作を許可したMatterの電源スイッチについて、同じファブリックのOn/OffクラスターがONとOFFの両方を受け付けることを確認し、同じ操作機器にMatter経路を追加します。KuuTuneの自動では、ON/OFFに限りMatter、Home Assistant OS、SwitchBot Cloud APIの順に送信先を選びます。操作を許可したMatterサーモスタットは、暖房・冷房（16〜30℃）と停止を対応確認できた範囲で自動制御に使用します。固定経路は指定どおりに使います。クラウド側はSQL 051の適用が必要です。
 
 Matter Serverの接続先を省略すると、HAOS公式Matter Serverの内部アドレス `ws://core-matter-server:5580/ws` を使用します。別のMatter Serverを使う場合は `matter_server` に接続先を設定します。Matter Serverから取得できない場合も、Home Assistant経由の取得を続けます。
+
+操作を許可したMatterサーモスタットでは、現在のモードと暖房・冷房の設定温度をMatter Serverから読み取り、KuuTuneに同期します。KuuTuneの「操作機器」欄に、モード・設定温度・取得時刻を表示します。停止時は設定温度を省略します。表示される値はMatter Serverが報告した値です。
