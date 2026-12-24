@@ -24,10 +24,10 @@ export async function readMatterDirect(address, devices, openSocket = url => new
         if (!match || ATTRIBUTE.get(endpoint.capability) !== match[4] + "/0") return [];
         const [, fabric, node, endpointNumber] = match;
         const power = endpoint.capability === "power";
-        if (power && (!approvedPower.has(endpoint.entityId) || !endpoint.available ||
+        if (power && (!approvedPower.has(endpoint.entityId) ||
             !/^switch\./.test(endpoint.entityId) || !/-(MatterPlug|MatterSwitch|MatterPowerToggle)-6-0$/i.test(endpoint.matterId))) return [];
         const climate = endpoint.capability === "climate";
-        if (climate && (!approvedClimate.has(endpoint.entityId) || !endpoint.available ||
+        if (climate && (!approvedClimate.has(endpoint.entityId) ||
             !/^climate\./.test(endpoint.entityId) || !/-MatterThermostat-513-0$/i.test(endpoint.matterId))) return [];
         const nodeId = Number(BigInt("0x" + node));
         if (!Number.isSafeInteger(nodeId) || nodeId < 1 || Number(endpointNumber) > 65535) return [];

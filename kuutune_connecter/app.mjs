@@ -15,6 +15,7 @@ const panel = await readFile(new URL("panel.html", import.meta.url));
 const script = await readFile(new URL("panel.js", import.meta.url));
 const activeCommands = new Set();
 let discoveryInProgress;
+let lastMatterTopology = [];
 const authorizedPower = new Map(devices.filter(device => device.power).map(device => [device.power, device.id]));
 const authorizedClimate = new Map(devices.filter(device => device.climate).map(device => [device.climate, device.id]));
 const publishInventory = createInventoryPublisher(cloud, fetch,
@@ -39,6 +40,19 @@ const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climat
 
 function discover() {
     discoveryInProgress ??= discoverDevices(process.env.SUPERVISOR_TOKEN, devices)
+        .then(result => {
+            lastMatterTopology = result.map(device => ({
+                ...device,
+                endpoints: device.endpoints.map(endpoint => ({
+                    ...endpoint, available: false, reading: null, powerOn: undefined, fanPercentage: undefined,
+                })),
+            }));
+            return result;
+        })
+        .catch(() => {
+            console.warn("KuuTune: Home Assistant discovery failed.");
+            return structuredClone(lastMatterTopology);
+        })
         .then(async result => {
             try { return await readMatterDirect(matterAddress, result, undefined, undefined, cloud?.receive_power ? authorizedPower : undefined,
                 cloud?.receive_power ? authorizedClimate : undefined); }
