@@ -24,8 +24,9 @@ export async function readMatterDirect(address, devices, openSocket = url => new
         if (!match || ATTRIBUTE.get(endpoint.capability) !== match[4] + "/0") return [];
         const [, fabric, node, endpointNumber] = match;
         const power = endpoint.capability === "power";
-        if (power && (!approvedPower.has(endpoint.entityId) ||
-            !/^switch\./.test(endpoint.entityId) || !/-(MatterPlug|MatterSwitch|MatterPowerToggle)-6-0$/i.test(endpoint.matterId))) return [];
+        const linkedPower = approvedPower.has(endpoint.matterPowerAuthorizedBy);
+        if (power && (!/^switch\./.test(endpoint.entityId) ||
+            !linkedPower && (!approvedPower.has(endpoint.entityId) || !/-(MatterPlug|MatterSwitch|MatterPowerToggle)-6-0$/i.test(endpoint.matterId)))) return [];
         const climate = endpoint.capability === "climate";
         if (climate && (!approvedClimate.has(endpoint.entityId) ||
             !/^climate\./.test(endpoint.entityId) || !/-MatterThermostat-513-0$/i.test(endpoint.matterId))) return [];
@@ -106,6 +107,7 @@ export async function readMatterDirect(address, devices, openSocket = url => new
                                     const id = createHash("sha256").update("matter-power:" + target.endpoint.id.toLowerCase()).digest("hex").slice(0, 32);
                                     target.device.endpoints.push({ id, entityId: target.endpoint.entityId,
                                         transport: "matter-direct", capability: "power", available: true, powerOn: raw,
+                                        matterPowerAuthorizedBy: target.endpoint.matterPowerAuthorizedBy,
                                         matterPower: { fabric: BigInt("0x" + target.fabric).toString(), nodeId: target.nodeId, endpoint: Number(path[0]) } });
                                 }
                                 continue;

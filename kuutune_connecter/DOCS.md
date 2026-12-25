@@ -59,3 +59,5 @@ app.mjs はHA探索に失敗した際、同一プロセスで既知の対応を�
 [設計](../docs/設計.md)・[全体スケジュール](../docs/全体スケジュール.md)・[Codex作業指示書](../docs/Codex作業指示書.md)。
 
 SwitchBot Bluetoothの超音波加湿器でノーマルモードの加湿出力に対応する場合、対象の `devices` 項目に `power` の加湿器エンティティIDと `humidifier_output: true` を指定します。KuuTune側が対応した環境では、同じ物理機器のCloud IDを `control_cloud_id` に指定すると自動経路の候補にできます。目標湿度しか変更できない機器では、この設定を有効にしないでください。
+
+許可済みのSwitchBot Bluetooth電源機器は、同じメーカーでハードウェアアドレスの完全値とMatterのシリアル番号が一致し、対応するMatter電源スイッチが一意の場合に限り、Matter直接のOn/Offを候補にできます。機器ごとのMatter設定欄は不要です。Matter ServerがOnとOffの両方を公開する必要があります。

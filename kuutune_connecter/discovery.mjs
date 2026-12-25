@@ -170,6 +170,39 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
         const group = groups.get(groupId);
         group.endpoints.push(...endpoints.filter(endpoint => !group.endpoints.some(existing => existing.id === endpoint.id)));
     }
+    for (const { power } of approvedDevices) {
+        const source = entities.find(entity => entity.entity_id === power && entity.platform === "switchbot");
+        const vendorDevice = source && devicesById.get(source.device_id);
+        if (!vendorDevice || vendorDevice.parent_device_id) continue;
+        const vendor = [...groups.values()].find(group => group.endpoints.some(endpoint => endpoint.entityId === power &&
+            endpoint.capability === "power" && endpoint.homeAssistantIntegration === "switchbot-bluetooth"));
+        if (!vendor) continue;
+
+        const address = uniqueHardwareAddress(vendorDevice);
+        const manufacturer = vendorDevice.manufacturer?.trim().toLowerCase();
+        if (!address || !manufacturer) continue;
+        if ([...devicesById.values()].filter(device => device.manufacturer?.trim().toLowerCase() === manufacturer &&
+            uniqueHardwareAddress(device) === address).length !== 1) continue;
+        const matchingDevices = [...devicesById.values()].filter(device => !device.parent_device_id &&
+            device.manufacturer?.trim().toLowerCase() === manufacturer && compactHardwareAddress(device.serial_number) === address);
+        if (matchingDevices.length !== 1) continue;
+        const candidates = entities.filter(entity => entity.device_id === matchingDevices[0].id && entity.platform === "matter" &&
+            entity.entity_id.startsWith("switch.") && !entity.disabled_by && !entity.hidden_by && !entity.entity_category);
+        if (candidates.length !== 1) continue;
+        const matterEntityId = candidates[0].entity_id;
+        const matter = [...groups.values()].find(group => group.endpoints.some(endpoint =>
+            endpoint.entityId === matterEntityId && endpoint.transport === "matter" && endpoint.capability === "power"));
+        if (!matter) continue;
+        const endpoint = matter.endpoints.find(entry => entry.entityId === matterEntityId);
+        endpoint.matterPowerAuthorizedBy = power;
+        endpoint.matterPowerSourceId = vendor.endpoints.find(entry => entry.entityId === power).id;
+        if (matter !== vendor) {
+            vendor.endpoints.push(endpoint);
+            matter.endpoints = matter.endpoints.filter(entry => entry !== endpoint);
+            if (!matter.endpoints.length) groups.delete(matter.id);
+        }
+    }
+
     const controlAliases = new Map();
     for (const { temperature, humidity, power, climate, cloud_id, control_cloud_id } of approvedDevices) {
         const knownCloudId = typeof cloud_id === "string" && /^[0-9a-f]{12}$/i.test(cloud_id) ? cloud_id.toUpperCase() : null;
@@ -214,6 +247,18 @@ function groupApprovedSensors(groups, approvedDevices) {
         humidityGroup.endpoints = humidityGroup.endpoints.filter(candidate => candidate !== endpoint);
         if (humidityGroup.endpoints.length === 0) groups.delete(humidityGroup.id);
     }
+}
+
+function compactHardwareAddress(value) {
+    if (typeof value !== "string" || !/^(?:[0-9a-f]{12}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2})$/i.test(value)) return null;
+    const normalized = value.replaceAll(":", "").toLowerCase();
+    return normalized === "000000000000" || normalized === "ffffffffffff" ? null : normalized;
+}
+
+function uniqueHardwareAddress(device) {
+    const addresses = new Set((device.connections ?? []).filter(([kind]) => kind === "mac" || kind === "bluetooth")
+        .map(([, value]) => compactHardwareAddress(value)).filter(Boolean));
+    return addresses.size === 1 ? addresses.values().next().value : null;
 }
 
 function physicalIdentity(device) {

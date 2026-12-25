@@ -71,12 +71,16 @@ async function syncInventory() {
         const discovery = await discover();
         commandTargets = new Map(discovery.flatMap(device => device.endpoints.flatMap(endpoint => {
             if (!endpoint.available) return [];
-            const id = endpoint.capability === "power" ? authorizedPower.get(endpoint.entityId)
+            const id = endpoint.capability === "power" ? authorizedPower.get(endpoint.entityId) ??
+                (endpoint.matterPower ? authorizedPower.get(endpoint.matterPowerAuthorizedBy) : undefined)
                 : endpoint.capability === "climate" ? authorizedClimate.get(endpoint.entityId) : undefined;
             return id ? [[endpoint.id.toLowerCase(), { id, capability: endpoint.capability, matterPower: endpoint.matterPower,
                 matterClimate: endpoint.matterClimate, homeAssistantIntegration: endpoint.homeAssistantIntegration }]] : [];
         })));
-        await publishInventory(discovery);
+        const derivedMatterPower = new Set(discovery.flatMap(device => device.endpoints
+            .filter(endpoint => cloud?.receive_power && authorizedPower.has(endpoint.matterPowerAuthorizedBy))
+            .map(endpoint => endpoint.entityId)));
+        await publishInventory(discovery, derivedMatterPower);
     } catch {
         commandTargets.clear();
         console.warn("KuuTune: inventory synchronization failed.");

@@ -12,31 +12,36 @@ export function createInventoryPublisher(settings, fetchRequest = fetch, allowed
         throw new TypeError("Invalid KuuTune cloud connector settings");
     }
     const url = `${origin}/api/connector/v1/inventory/${settings.id}`;
-    return async discovery => {
+    return async (discovery, derivedMatterPower = new Set()) => {
         const devices = discovery.map(({ id, name, endpoints, cloudId, controlCloudId }) => ({
             id,
             name: name.slice(0, 160),
             ...(cloudId ? { cloudId } : {}),
-            ...(controlCloudId && endpoints.some(endpoint => allowed.has(endpoint.entityId)) ? { controlCloudId } : {}),
-            endpoints: endpoints.map(({ id, entityId, transport, capability, available, reading, powerOn,
+            ...(controlCloudId && endpoints.some(endpoint => allowed.has(endpoint.entityId) || derivedMatterPower.has(endpoint.entityId)) ? { controlCloudId } : {}),
+            endpoints: endpoints.map(({ id, entityId, transport, capability, available: detected, reading, powerOn,
                 climateFanFallbackOff, climateModes, fanSpeed, fanPercentage, climateReading, homeAssistantIntegration,
-                humidifierOutput, humidifierPercentage }) => ({
-                id, transport, capability, available,
-                ...(homeAssistantIntegration ? { homeAssistantIntegration } : {}),
-                ...(["power", "climate"].includes(capability) && allowed.has(entityId) ? { controllable: true } : {}),
-                ...(capability === "power" && available && typeof powerOn === "boolean" ? { powerOn } : {}),
-                ...(capability === "climate" && available && allowed.has(entityId) && climateFanFallbackOff === true
+                humidifierOutput, humidifierPercentage, matterPowerSourceId }) => {
+                const derived = derivedMatterPower.has(entityId);
+                const available = detected && !(derived && transport === "matter" && !allowed.has(entityId));
+                return {
+                    id, transport, capability, available,
+                    ...(homeAssistantIntegration ? { homeAssistantIntegration } : {}),
+                    ...(["power", "climate"].includes(capability) && (allowed.has(entityId) || derived) ? { controllable: true } : {}),
+                    ...(derived && transport === "matter" && matterPowerSourceId ? { matterPowerSourceId } : {}),
+                    ...(capability === "power" && available && typeof powerOn === "boolean" ? { powerOn } : {}),
+                    ...(capability === "climate" && available && allowed.has(entityId) && climateFanFallbackOff === true
                     ? { climateFanFallbackOff: true } : {}),
-                ...(capability === "climate" && available && allowed.has(entityId) && climateModes?.length ? { climateModes } : {}),
-                ...(transport === "matter-direct" && capability === "climate" && available &&
+                    ...(capability === "climate" && available && allowed.has(entityId) && climateModes?.length ? { climateModes } : {}),
+                    ...(transport === "matter-direct" && capability === "climate" && available &&
                     allowed.has(entityId) && climateReading ? { climateReading } : {}),
-                ...(capability === "power" && available && allowed.has(entityId) && fanSpeed === true
+                    ...(capability === "power" && available && allowed.has(entityId) && fanSpeed === true
                     ? { fanSpeed: true, ...(fanPercentage !== undefined ? { fanPercentage } : {}) } : {}),
-                ...(capability === "power" && available && allowed.has(entityId) && humidifierOutput === true
+                    ...(capability === "power" && available && allowed.has(entityId) && humidifierOutput === true
                     ? { humidifierOutput: true, ...(humidifierPercentage !== undefined ? { humidifierPercentage } : {}) } : {}),
-                ...(available && reading?.fresh && ["temperature", "humidity"].includes(capability)
+                    ...(available && reading?.fresh && ["temperature", "humidity"].includes(capability)
                     ? { value: reading.value, measuredAt: reading.timestamp } : {}),
-            })),
+                };
+            }),
         }));
         const body = JSON.stringify(devices);
         if (devices.length > 200 || Buffer.byteLength(body) > 96 * 1024) {
