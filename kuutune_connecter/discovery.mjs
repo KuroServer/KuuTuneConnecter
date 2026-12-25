@@ -128,8 +128,15 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
         const anchors = entities.filter(entity => entity.entity_id === primary && entity.platform === "matter");
         if (anchors.length !== 1) continue;
 
-        const anchorDevice = devicesById.get(anchors[0].device_id);
-        const physical = devicesById.get(anchorDevice?.parent_device_id) ?? anchorDevice;
+        // An unloaded Matter integration disables its registry devices. Use
+        // those records only to keep the configured sensor identity.
+        const anchorDevice = devices.find(device => device.id === anchors[0].device_id &&
+            (!device.disabled_by || device.disabled_by === "config_entry"));
+        if (!anchorDevice) continue;
+        const physical = anchorDevice.parent_device_id
+            ? devices.find(device => device.id === anchorDevice.parent_device_id &&
+                (!device.disabled_by || device.disabled_by === "config_entry"))
+            : anchorDevice;
         if (!physical) continue;
 
         const existing = [...groups.values()].find(group => group.endpoints.some(endpoint => endpoint.entityId === primary));
