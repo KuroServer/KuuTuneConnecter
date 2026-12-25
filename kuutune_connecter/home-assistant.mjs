@@ -101,8 +101,15 @@ export class HomeAssistantProvider {
             throw new RangeError("Humidifier output is unavailable or expired");
         }
         const payload = { entity_id: power };
-        if (percentage === 0) await this.#request("services/humidifier/turn_off", payload);
-        else await this.#request("services/humidifier/set_humidity", { ...payload, humidity: percentage });
+        if (percentage === 0) {
+            await this.#request("services/humidifier/turn_off", payload);
+            return;
+        }
+        await this.#request("services/humidifier/set_humidity", { ...payload, humidity: percentage });
+        if (state.state === "off") {
+            if (this.#now() >= expiresAt) throw new RangeError("Humidifier output command expired before startup");
+            await this.#request("services/humidifier/turn_on", payload);
+        }
     }
 
     #device(id) {
