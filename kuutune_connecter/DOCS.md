@@ -27,6 +27,8 @@ devices:
 
 Matter の直接取得を使うには、`matter_server` に同一ネットワーク内の Matter Server の URL（例 `ws://core-matter-server:5580/ws`）を指定します。Home Assistant に登録済みで、ファブリック・ノード・エンドポイントを照合できる温湿度センサーを読み取ります。同じ機器の Home Assistant OS 経由の情報を残したまま、直接取得した値を追加します。Matter Server のポートをインターネットに公開する必要はありません。
 
+同一の物理機器の測定値を SwitchBot Bluetooth 統合でも取得できる場合は、Matter側の温湿度を指定した同じ devices 項目に fallback_temperature と fallback_humidity でそれぞれの HA センサーエンティティIDを指定できます。Matterの測定値が取得できない場合に備え、Bluetooth測定値を同じセンサーIDで同期します。別の物理機器のエンティティは指定しないでください。
+
 同一のセンサーが SwitchBot Cloud API にも存在する場合は、対象の `devices` 項目の `cloud_id` にアカウントの完全な機器 ID（16進数12桁）を指定します。KuuTune は認証済みの Cloud API 一覧で ID が一意に一致する機器をまとめます。
 
 表示名は、機器IDで照合できるベンダーアプリの登録名、Home Assistant で付けた名前、Matter 統合などが認識した機器名の順に使います。センサーをまとめる設定の `id` は内部識別子です。

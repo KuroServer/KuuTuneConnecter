@@ -120,6 +120,42 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
     }
 
     groupApprovedSensors(groups, approvedDevices);
+    const discoveredSensors = [...groups.values()].flatMap(group => group.endpoints);
+    const fallbackTargets = new Map();
+    for (const { temperature, humidity, fallback_temperature, fallback_humidity } of approvedDevices) {
+        if (!fallback_temperature && !fallback_humidity) continue;
+        const primary = temperature || humidity;
+        const anchors = entities.filter(entity => entity.entity_id === primary && entity.platform === "matter");
+        if (anchors.length !== 1) continue;
+
+        const anchorDevice = devicesById.get(anchors[0].device_id);
+        const physical = devicesById.get(anchorDevice?.parent_device_id) ?? anchorDevice;
+        if (!physical) continue;
+
+        const existing = [...groups.values()].find(group => group.endpoints.some(endpoint => endpoint.entityId === primary));
+        const identity = physicalIdentity(physical);
+        const groupId = existing?.id ?? identities.get(identity) ?? physical.id;
+        if (!fallbackTargets.has(groupId)) fallbackTargets.set(groupId, []);
+        fallbackTargets.get(groupId).push({ physical, fallback_temperature, fallback_humidity });
+    }
+    for (const [groupId, links] of fallbackTargets) {
+        if (links.length !== 1) continue;
+        const [{ physical, fallback_temperature, fallback_humidity }] = links;
+        const endpoints = [["temperature", fallback_temperature], ["humidity", fallback_humidity]]
+            .flatMap(([capability, entityId]) => {
+                if (!entityId) return [];
+                const matches = discoveredSensors.filter(endpoint => endpoint.entityId === entityId &&
+                    endpoint.capability === capability && endpoint.homeAssistantIntegration === "switchbot-bluetooth");
+                return matches.length === 1 ? matches : [];
+            });
+        if (!endpoints.length) continue;
+        if (!groups.has(groupId)) {
+            const name = physical.name_by_user || physical.name || groupId;
+            groups.set(groupId, { id: groupId, name, nameRank: 2, endpoints: [] });
+        }
+        const group = groups.get(groupId);
+        group.endpoints.push(...endpoints.filter(endpoint => !group.endpoints.some(existing => existing.id === endpoint.id)));
+    }
     const controlAliases = new Map();
     for (const { temperature, humidity, power, climate, cloud_id, control_cloud_id } of approvedDevices) {
         const knownCloudId = typeof cloud_id === "string" && /^[0-9a-f]{12}$/i.test(cloud_id) ? cloud_id.toUpperCase() : null;
