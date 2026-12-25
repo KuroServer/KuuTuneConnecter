@@ -1,5 +1,12 @@
 # KuuTuneConnecter
 
+## 2026-12-25 同日再点検（最新）
+2026-12-25 JST 同日再点検：dev/main `4a474fc663a0b5c18a21beeb059100ad78342685`、公開ソースの版は0.9.8（config.yaml）。前回文書コミットから9コミット。ソース/設定の静的確認のみ。機器別の動作・公開配布・利用環境の受入は別途確認する。
+- 0.9.8はSwitchBot Bluetooth統合の由来をインベントリへ付与、明示的に許可した超音波加湿器のノーマルモード出力と停止中の起動、同一メーカー・完全ハードウェアアドレス/シリアル一致・一意のMatter電源を関連付ける。直接On/OffはMatter側の受付能力と既存操作許可が条件。目標湿度のみの機器、未対応/不明な機器には強制しない。
+- fallback_temperature/fallback_humidity は同一物理機器の明示BluetoothセンサーをMatterセンサーIDに統合。app.mjsはHA探索失敗時の既知対応をプロセス内保持するがコールドスタート時は未確立。新しい値の鮮度・物理個体・設定照合が必要。
+- 優先順は操作安全→取得・鮮度→HAOS非依存→能力拡張・容量→将来構想。200件/96KiB、同期失敗時指令対象クリアは継続。[設計](docs/設計.md)・[全体スケジュール](docs/全体スケジュール.md)・[Codex作業指示書](docs/Codex作業指示書.md)。文書のみ、版・コード・配布設定・機器操作は変更しない。配下AGENTSなし。
+
+
 ## 目的・構成
 Home Assistant OS 向けの公開ローカル連携アプリ。GitHubの正本は https://github.com/KuroServerSystems/KuuTuneConnecter 、ライセンスは Apache-2.0。
 
