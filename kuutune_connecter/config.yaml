@@ -29,6 +29,7 @@ schema:
       power: str?
       climate: str?
       climate_fan_fallback: list(off)?
+      humidifier_output: bool?
       cloud_id: str?
       control_cloud_id: str?
   cloud:

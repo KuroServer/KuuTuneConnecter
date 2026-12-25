@@ -21,16 +21,20 @@ const authorizedClimate = new Map(devices.filter(device => device.climate).map(d
 const publishInventory = createInventoryPublisher(cloud, fetch,
     cloud?.receive_power ? new Set([...authorizedPower.keys(), ...authorizedClimate.keys()]) : new Set());
 let commandTargets = new Map();
-const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climate, fan, expiresAt) => {
+const receivePower = createPowerReceiver(cloud, async (endpoint, powerOn, climate, fan, expiresAt, humidifier) => {
     const target = commandTargets.get(endpoint);
     if (!target || activeCommands.has(target.id) || (target.capability === "climate") !== Boolean(climate)) return false;
     const device = target.id;
     activeCommands.add(device);
     try {
-        if (target.matterPower) return !fan && await sendMatterPower(matterAddress, target.matterPower, powerOn, expiresAt);
+        if (target.matterPower) return !fan && !humidifier && await sendMatterPower(matterAddress, target.matterPower, powerOn, expiresAt);
         if (target.matterClimate) return await sendMatterClimate(matterAddress, target.matterClimate, climate);
         if (climate) await provider.setClimate(device, climate.mode, climate.temperatureC, climate.expiresAt);
         else if (fan) await provider.setFanSpeed(device, fan.percentage, fan.expiresAt);
+        else if (humidifier) {
+            if (target.homeAssistantIntegration !== "switchbot-bluetooth") return false;
+            await provider.setHumidifierOutput(device, humidifier.percentage, humidifier.expiresAt);
+        }
         else await provider.setPower(device, powerOn);
         return true;
     } finally {
@@ -69,7 +73,8 @@ async function syncInventory() {
             if (!endpoint.available) return [];
             const id = endpoint.capability === "power" ? authorizedPower.get(endpoint.entityId)
                 : endpoint.capability === "climate" ? authorizedClimate.get(endpoint.entityId) : undefined;
-            return id ? [[endpoint.id.toLowerCase(), { id, capability: endpoint.capability, matterPower: endpoint.matterPower, matterClimate: endpoint.matterClimate }]] : [];
+            return id ? [[endpoint.id.toLowerCase(), { id, capability: endpoint.capability, matterPower: endpoint.matterPower,
+                matterClimate: endpoint.matterClimate, homeAssistantIntegration: endpoint.homeAssistantIntegration }]] : [];
         })));
         await publishInventory(discovery);
     } catch {

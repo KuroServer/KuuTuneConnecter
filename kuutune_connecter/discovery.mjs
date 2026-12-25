@@ -57,6 +57,7 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
     const statesByEntity = new Map(states.map(state => [state.entity_id, state]));
     const groups = new Map();
     const identities = new Map();
+    const humidifierOutputs = new Set(approvedDevices.filter(device => device.humidifier_output === true).map(device => device.power));
     const climateOffFallback = new Set(approvedDevices.filter(device => device.climate_fan_fallback === "off")
         .map(device => device.climate));
 
@@ -107,6 +108,12 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
             available: state.state !== "unavailable" && state.state !== "unknown",
             ...(sensor ? { reading: parseSensorState(state, deviceClass) } : {}),
             ...(capability === "power" && ["on", "off"].includes(state.state) ? { powerOn: state.state === "on" } : {}),
+            ...(domain === "humidifier" && entity.platform === "switchbot" && humidifierOutputs.has(entity.entity_id) &&
+                state.attributes?.mode === "normal" && ["on", "off"].includes(state.state) ? {
+                    humidifierOutput: true,
+                    ...(Number.isInteger(state.attributes.humidity) && state.attributes.humidity >= 0 && state.attributes.humidity <= 100
+                        ? { humidifierPercentage: state.attributes.humidity } : {}),
+                } : {}),
             ...(domain === "fan" && Number.isInteger(state.attributes?.supported_features) &&
                 (state.attributes.supported_features & 1) ? {
                     fanSpeed: true,

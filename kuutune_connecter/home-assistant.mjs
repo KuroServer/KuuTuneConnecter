@@ -21,7 +21,7 @@ export class HomeAssistantProvider {
         this.#now = now;
 
         const assigned = new Set();
-        for (const { id, temperature, humidity, power, climate, climate_fan_fallback } of devices) {
+        for (const { id, temperature, humidity, power, climate, climate_fan_fallback, humidifier_output } of devices) {
             if (typeof id !== "string" || !/^[a-z0-9_-]{1,64}$/.test(id) || this.#devices.has(id)) {
                 throw new TypeError("Each device requires a unique local identifier");
             }
@@ -43,7 +43,10 @@ export class HomeAssistantProvider {
             if (climate_fan_fallback !== undefined && (!climate || climate_fan_fallback !== "off")) {
                 throw new TypeError("The off fallback requires an approved climate entity");
             }
-            this.#devices.set(id, { temperature, humidity, power, climate });
+            if (humidifier_output === true && !power?.startsWith("humidifier.")) {
+                throw new TypeError("Humidifier output requires an approved humidifier entity");
+            }
+            this.#devices.set(id, { temperature, humidity, power, climate, humidifierOutput: humidifier_output === true });
         }
     }
 
@@ -85,6 +88,21 @@ export class HomeAssistantProvider {
             this.#now() >= expiresAt) throw new RangeError("Fan speed control is unavailable or expired");
         if (percentage === 0) await this.#request("services/fan/turn_off", { entity_id: power });
         else await this.#request("services/fan/set_percentage", { entity_id: power, percentage });
+    }
+
+    async setHumidifierOutput(id, percentage, expiresAt) {
+        const { power, humidifierOutput } = this.#device(id);
+        if (!humidifierOutput || !Number.isInteger(percentage) || percentage < 0 || percentage > 100) {
+            throw new TypeError("An enabled humidifier and valid output percentage are required");
+        }
+        const state = await (await this.#request("states/" + power)).json();
+        if (state.entity_id !== power || !["on", "off"].includes(state.state) || this.#now() >= expiresAt ||
+            (percentage > 0 && state.attributes?.mode !== "normal")) {
+            throw new RangeError("Humidifier output is unavailable or expired");
+        }
+        const payload = { entity_id: power };
+        if (percentage === 0) await this.#request("services/humidifier/turn_off", payload);
+        else await this.#request("services/humidifier/set_humidity", { ...payload, humidity: percentage });
     }
 
     #device(id) {

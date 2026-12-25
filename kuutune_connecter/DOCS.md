@@ -57,3 +57,5 @@ Matter Serverの接続先を省略すると、HAOS公式Matter Serverの内部�
 
 app.mjs はHA探索に失敗した際、同一プロセスで既知の対応を使って直接Matterを試みます。起動直後のHA停止や再照合は残確認です。取得の目標はMatter→HAベンダー統合→対応ベンダーAPI、制御の目標はHAベンダー統合→Matter→対応ベンダーAPIです。HA経由MatterはMatter分類、取得項目・指令ごとの対応能力、同一個体と鮮度、結果不明時の別経路再送禁止を前提にします。現行配布版の一律動作を保証しません。
 [設計](../docs/設計.md)・[全体スケジュール](../docs/全体スケジュール.md)・[Codex作業指示書](../docs/Codex作業指示書.md)。
+
+SwitchBot Bluetoothの超音波加湿器でノーマルモードの加湿出力に対応する場合、対象の `devices` 項目に `power` の加湿器エンティティIDと `humidifier_output: true` を指定します。KuuTune側が対応した環境では、同じ物理機器のCloud IDを `control_cloud_id` に指定すると自動経路の候補にできます。目標湿度しか変更できない機器では、この設定を有効にしないでください。
