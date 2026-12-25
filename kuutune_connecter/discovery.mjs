@@ -101,6 +101,7 @@ export function groupDevices(devices, entities, states, approvedDevices = []) {
             id: entity.id,
             entityId: entity.entity_id,
             transport,
+            ...(entity.platform === "switchbot" ? { homeAssistantIntegration: "switchbot-bluetooth" } : {}),
             ...(transport === "matter" ? { matterId: entity.unique_id } : {}),
             capability,
             available: state.state !== "unavailable" && state.state !== "unknown",
